@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Coin Catcher — built from one prompt</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #0f172a; color: #f8fafc; font-family: system-ui, sans-serif; display: flex; flex-direction: column; align-items: center; min-height: 100vh; padding: 16px; }
+  h1 { font-size: 28px; margin: 8px 0 4px; }
+  p.sub { color: #94a3b8; margin-bottom: 12px; text-align: center; }
+  #hud { display: flex; gap: 24px; font-size: 20px; font-weight: bold; margin-bottom: 8px; }
+  canvas { background: linear-gradient(#1e293b, #0f172a); border: 3px solid #38bdf8; border-radius: 12px; touch-action: none; max-width: 100%; }
+  button { margin-top: 12px; padding: 12px 28px; font-size: 18px; font-weight: bold; background: #facc15; color: #0f172a; border: none; border-radius: 999px; cursor: pointer; }
+  button:hover { background: #fde047; }
+  .hint { color: #94a3b8; margin-top: 8px; font-size: 14px; text-align: center; }
+</style>
+</head>
+<body>
+<h1>🪙 Coin Catcher</h1>
+<p class="sub">Catch coins, dodge bombs — 30 seconds on the clock!</p>
+<div id="hud"><span>Score: <span id="score">0</span></span><span>Time: <span id="time">30</span>s</span><span>Best: <span id="best">0</span></span></div>
+<canvas id="game" width="480" height="640"></canvas>
+<button id="startBtn">▶ Start game</button>
+<p class="hint">Move with ← → or A / D, or drag on touch. Coins = +1, bombs = −2. Good luck!</p>
+<script>
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+const scoreEl = document.getElementById('score');
+const timeEl = document.getElementById('time');
+const bestEl = document.getElementById('best');
+const btn = document.getElementById('startBtn');
+let player = { x: 210, y: 580, w: 60, h: 20, speed: 7 };
+let items = [], score = 0, timeLeft = 30, best = 0, running = false, keys = {}, last = 0, spawnTimer = 0, timerAcc = 0;
+
+function spawn() {
+  const bomb = Math.random() < 0.22;
+  items.push({ x: Math.random() * (canvas.width - 30), y: -30, r: bomb ? 16 : 14, vy: 2 + Math.random() * 2.5, bomb });
+}
+function reset() { items = []; score = 0; timeLeft = 30; player.x = 210; scoreEl.textContent = '0'; timeEl.textContent = '30'; }
+function loop(ts) {
+  if (!running) return;
+  const dt = Math.min((ts - last) / 1000, 0.05); last = ts;
+  if (keys['ArrowLeft'] || keys['a']) player.x -= player.speed;
+  if (keys['ArrowRight'] || keys['d']) player.x += player.speed;
+  player.x = Math.max(0, Math.min(canvas.width - player.w, player.x));
+  spawnTimer += dt; if (spawnTimer > 0.55) { spawn(); spawnTimer = 0; }
+  timerAcc += dt; if (timerAcc >= 1) { timeLeft--; timeEl.textContent = timeLeft; timerAcc = 0; if (timeLeft <= 0) return endGame(); }
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = '#38bdf8'; ctx.fillRect(player.x, player.y, player.w, player.h);
+  ctx.fillStyle = '#f8fafc'; ctx.font = '12px sans-serif'; ctx.fillText('YOU', player.x + 18, player.y - 6);
+  for (let i = items.length - 1; i >= 0; i--) {
+    const it = items[i]; it.y += it.vy * 60 * dt;
+    ctx.beginPath(); ctx.arc(it.x, it.y, it.r, 0, Math.PI * 2);
+    if (it.bomb) { ctx.fillStyle = '#ef4444'; ctx.fill(); ctx.fillStyle = '#fff'; ctx.font = 'bold 14px sans-serif'; ctx.fillText('💣', it.x - 8, it.y + 5); }
+    else { ctx.fillStyle = '#facc15'; ctx.fill(); ctx.fillStyle = '#92400e'; ctx.font = 'bold 14px sans-serif'; ctx.fillText('$', it.x - 4, it.y + 5); }
+    if (it.y > player.y - 10 && it.y < player.y + player.h + 10 && it.x > player.x - 10 && it.x < player.x + player.w + 10) {
+      score += it.bomb ? -2 : 1; scoreEl.textContent = score; items.splice(i, 1); continue;
+    }
+    if (it.y > canvas.height + 30) items.splice(i, 1);
+  }
+  requestAnimationFrame(loop);
+}
+function endGame() {
+  running = false; best = Math.max(best, score); bestEl.textContent = best;
+  btn.textContent = '↻ Play again — score: ' + score;
+  ctx.fillStyle = 'rgba(15,23,42,0.8)'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = '#facc15'; ctx.font = 'bold 36px sans-serif'; ctx.textAlign = 'center';
+  ctx.fillText('Time up!', canvas.width / 2, 300);
+  ctx.fillStyle = '#f8fafc'; ctx.font = '24px sans-serif'; ctx.fillText('Score: ' + score, canvas.width / 2, 350);
+  ctx.textAlign = 'left';
+}
+btn.addEventListener('click', () => { reset(); running = true; last = performance.now(); btn.textContent = 'Playing…'; requestAnimationFrame(loop); });
+window.addEventListener('keydown', e => { keys[e.key] = true; });
+window.addEventListener('keyup', e => { keys[e.key] = false; });
+canvas.addEventListener('pointermove', e => { const r = canvas.getBoundingClientRect(); player.x = (e.clientX - r.left) * (canvas.width / r.width) - player.w / 2; });
+ctx.fillStyle = '#94a3b8'; ctx.font = '20px sans-serif'; ctx.textAlign = 'center';
+ctx.fillText('Press Start to play!', canvas.width / 2, 320); ctx.textAlign = 'left';
+</script>
+</body>
+</html>
